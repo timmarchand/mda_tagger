@@ -19,3 +19,9 @@
   margin-right: 5px;
   margin-bottom: 5px;
 }
+
+#start_over:hover {
+  background-color: #dd4b39 !important;
+  color: #fff !important;
+  border-color: #dd4b39 !important;
+}

@@ -15,6 +15,9 @@ ui <- dashboardPage(
     width = 300,
     sidebarMenu(
       id = "tabs",
+      tags$li(
+        actionLink("start_over", label = tagList(icon("rotate-left"), " Start Over"))
+      ),
       menuItem("1. Upload Data", tabName = "upload", icon = icon("upload")),
       menuItem("2. Check Tokenization", tabName = "tokencheck", icon = icon("magnifying-glass")),
       menuItem("3. Process & Tag", tabName = "process", icon = icon("cogs")),
@@ -129,6 +132,11 @@ server <- function(input, output, session) {
                     value = paste0("{{", tag_guide$clicked_tag(), "}}"))
   })
 
+
+  # Start Over: full reset, guaranteed clean state across every module
+  observeEvent(input$start_over, {
+    session$reload()
+  })
 
   # Call export module
   exportServer("export", processing_module)

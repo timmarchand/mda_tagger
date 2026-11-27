@@ -340,15 +340,33 @@ tokenCheckServer <- function(id, data_module, paren_session = NULL) {
       )
     })
 
-    # ---- CSV report of every flagged instance ----
+    # ---- CSV report of every flagged instance, plus the ignore list ----
     output$download_report <- downloadHandler(
       filename = function() paste0("tokenization_issues_", format(Sys.Date(), "%Y%m%d"), ".csv"),
       content = function(file) {
-        hits <- scan_results()
-        req(nrow(hits) > 0)
-        out <- hits %>%
-          transmute(doc_id, type = type_short, position, context = paste0(before, match_text, after))
-        readr::write_csv(out, file)
+        hits  <- scan_results()
+        terms <- ignore_terms()
+        req(nrow(hits) > 0 || length(terms) > 0)
+
+        flagged <- if (nrow(hits) > 0) {
+          hits %>%
+            transmute(doc_id = as.character(doc_id), type = type_short,
+                      position = as.integer(position),
+                      context = paste0(before, match_text, after))
+        } else {
+          tibble(doc_id = character(), type = character(),
+                 position = integer(), context = character())
+        }
+
+        # One row per ignore-list entry, marked by type so they are easy to filter
+        ignored <- tibble(
+          doc_id   = rep(NA_character_, length(terms)),
+          type     = rep("Ignored term", length(terms)),
+          position = rep(NA_integer_, length(terms)),
+          context  = terms
+        )
+
+        readr::write_csv(bind_rows(flagged, ignored), file, na = "")
       },
       contentType = "text/csv"
     )
