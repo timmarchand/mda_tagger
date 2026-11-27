@@ -17,7 +17,9 @@ processingServer <- function(id, data_module, paren_session = NULL) {
       processed_data = NULL,
       tagged_texts = list(),
       log_messages = character(),
-      progress_pct = 0
+      progress_pct = 0,
+      run_id = 0L,      # bumped when a run's results are stored (used by tag review)
+      settings = NULL   # the options a run was scored with (used by tag review)
     )
 
     # Value Boxes ----
@@ -103,6 +105,13 @@ processingServer <- function(id, data_module, paren_session = NULL) {
       rv$progress_pct <- 0
       rv$processing <- TRUE
       rv$tagged_texts <- list()
+      run_settings <- list(
+        normalize_per = input$normalize_per,
+        use_deflated  = input$use_deflated,
+        ttr_window    = input$ttr_window %||% 400,
+        ttr_method    = input$ttr_method %||% "first",
+        ttr_short     = input$ttr_short %||% "include"
+      )
 
       # Add initial log
       rv$log_messages <- c(rv$log_messages, log_message(paste("Starting processing of", n_texts, "texts")))
@@ -252,6 +261,8 @@ processingServer <- function(id, data_module, paren_session = NULL) {
         rv$processed_data$closest_text_type <- "unknown"
       }
 
+      rv$settings <- run_settings
+      rv$run_id <- rv$run_id + 1L
       cat("\n✅ Stored", nrow(rv$processed_data), "processed texts\n")
     } else {
       cat("\n⚠️ No results to store\n")
@@ -328,7 +339,9 @@ processingServer <- function(id, data_module, paren_session = NULL) {
       list(
         processed_data = rv$processed_data,
         tagged_texts = rv$tagged_texts,
-        is_complete = !is.null(rv$processed_data)
+        is_complete = !is.null(rv$processed_data),
+        settings = rv$settings,
+        run_id = rv$run_id
       )
     }))
   })

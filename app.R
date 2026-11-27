@@ -21,9 +21,10 @@ ui <- dashboardPage(
       menuItem("1. Upload Data", tabName = "upload", icon = icon("upload")),
       menuItem("2. Check Tokenization", tabName = "tokencheck", icon = icon("magnifying-glass")),
       menuItem("3. Process & Tag", tabName = "process", icon = icon("cogs")),
-      menuItem("4. Results", tabName = "results", icon = icon("chart-bar")),
-      menuItem("5. KWIC", tabName = "kwic", icon = icon("search")),
-      menuItem("6. Export", tabName = "export", icon = icon("download"))
+      menuItem("4. Review Tags", tabName = "tagreview", icon = icon("pen-to-square")),
+      menuItem("5. Results", tabName = "results", icon = icon("chart-bar")),
+      menuItem("6. KWIC", tabName = "kwic", icon = icon("search")),
+      menuItem("7. Export", tabName = "export", icon = icon("download"))
     ),
     hr(),
     div(
@@ -75,7 +76,17 @@ ui <- dashboardPage(
         processingUI("processing")
       ),
 
-      # Tab 4: Results ----
+      # Tab 4: Tag Review ----
+      tabItem(
+        tabName = "tagreview",
+        h2("✏️ Review & Correct Tags"),
+        p("Check the tagger's output and correct mistakes. Corrections are logged, can be undone ",
+          "or saved, and reach the results only when you apply them."),
+        br(),
+        tagReviewUI("tag_review")
+      ),
+
+      # Tab 5: Results ----
       tabItem(
         tabName = "results",
         h2("📊 Results & Visualization"),
@@ -84,10 +95,10 @@ ui <- dashboardPage(
         resultsUI("results")
       ),
 
-      # Tab 5: KWIC ----
+      # Tab 6: KWIC ----
       tabItem(tabName = "kwic", kwicUI("kwic")),
 
-      # Tab 6: Export ----
+      # Tab 7: Export ----
       tabItem(
         tabName = "export",
         h2("💾 Export Results"),
@@ -116,11 +127,17 @@ server <- function(input, output, session) {
   # Call processing module (pass session for tab switching)
   processing_module <- processingServer("processing", token_check_module, session)
 
+  # Tag review sits between processing and everything downstream: it passes
+  # processing_module's output straight through until the user applies tag
+  # corrections, then substitutes the corrected and rescored version. Same
+  # return shape as processingServer(), so it's a drop-in replacement below.
+  tag_review_module <- tagReviewServer("tag_review", processing_module, session)
+
   # Call results module
-  resultsServer("results", processing_module)
+  resultsServer("results", tag_review_module)
 
   # Call KWIC module
-  kwicServer("kwic", processing_module = processing_module)
+  kwicServer("kwic", processing_module = tag_review_module)
 
   # Call tag guide
   tag_guide <- tagGuideServer("tag_guide", biber_base)   # <- add here
@@ -132,14 +149,13 @@ server <- function(input, output, session) {
                     value = paste0("{{", tag_guide$clicked_tag(), "}}"))
   })
 
-
   # Start Over: full reset, guaranteed clean state across every module
   observeEvent(input$start_over, {
     session$reload()
   })
 
   # Call export module
-  exportServer("export", processing_module)
+  exportServer("export", tag_review_module)
 
   # Monitor when data is confirmed
   prev_confirmed <- reactiveVal(FALSE)

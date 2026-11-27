@@ -101,6 +101,10 @@ source("modules/ui_processing.R")
 source("modules/server_processing.R")
 cat("   ✓ Processing module loaded\n")
 
+source("modules/ui_tagreview.R")
+source("modules/server_tagreview.R")
+cat("   ✓ Tag review module loaded\n")
+
 source("modules/ui_results.R")
 source("modules/server_results.R")
 cat("   ✓ Results module loaded\n")
