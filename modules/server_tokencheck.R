@@ -470,6 +470,10 @@ tokenCheckServer <- function(id, data_module, paren_session = NULL) {
       go_to_processing("Skipped tokenization check.")
     })
 
+    observeEvent(input$skip_check_top, {
+      go_to_processing("Skipped tokenization check.")
+    })
+
     observeEvent(input$continue_processing, {
       go_to_processing("Continuing to processing.")
     })

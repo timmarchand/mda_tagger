@@ -18,6 +18,33 @@ tokenCheckUI <- function(id) {
         status = "warning",
         solidHeader = TRUE,
 
+        # Optional-step callout for beginners: shown at the top, before any
+        # scan, so the way past this tab is visible without scrolling.
+        conditionalPanel(
+          condition = paste0("!output['", ns("has_scanned"), "']"),
+          div(
+            style = paste(
+              "background: #eef6fc; border-left: 4px solid #3c8dbc;",
+              "border-radius: 3px; padding: 12px 15px; margin-bottom: 15px;"
+            ),
+            fluidRow(
+              column(
+                width = 8,
+                strong(style = "font-size: 15px;", "This step is optional."),
+                p(style = "margin: 6px 0 0 0;",
+                  "New to the app, or sure your texts are already clean? Skip it and ",
+                  "go straight to processing. Your texts will be tagged exactly as uploaded.")
+              ),
+              column(
+                width = 4,
+                actionButton(ns("skip_check_top"), "⏭️ Skip Check: Go to Processing",
+                             class = "btn-primary btn-lg btn-block",
+                             style = "white-space: normal; margin-top: 4px;")
+              )
+            )
+          )
+        ),
+
         p("Before tagging, check your raw texts for a common data problem: punctuation that ",
           "runs straight into the next word with no space — e.g. ",
           tags$code("...and so on.Should I..."), " instead of ",
@@ -115,8 +142,8 @@ tokenCheckUI <- function(id) {
           p(class = "text-muted", style = "font-size: 12px;",
             "Not interested in checking this? You can skip straight to processing — your texts ",
             "will be tagged exactly as uploaded."),
-          actionButton(ns("skip_check"), "⏭️ Skip Check — Go to Processing",
-                       class = "btn-outline-secondary")
+          actionButton(ns("skip_check"), "⏭️ Skip Check: Go to Processing",
+                       class = "btn-primary")
         ),
         conditionalPanel(
           condition = paste0("output['", ns("has_scanned"), "']"),
