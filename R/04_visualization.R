@@ -217,6 +217,109 @@ get_biber_reference <- function() {
 }
 
 
+#' Spread overlapping label positions along one axis
+#'
+#' Labels closer than `min_gap` are merged into clusters; each cluster is
+#' spaced evenly at `min_gap` and centred on the mean of its true values,
+#' so labels move as little as possible.
+#'
+#' @param y Numeric vector of true positions
+#' @param min_gap Minimum distance between adjacent labels (data units)
+#' @return Numeric vector of label positions, in the original order
+spread_label_y <- function(y, min_gap) {
+  n <- length(y)
+  if (n < 2 || !is.finite(min_gap) || min_gap <= 0) return(y)
+
+  o <- order(y)
+  ys <- y[o]
+  clusters <- as.list(seq_len(n))
+  centres <- ys
+
+  repeat {
+    k <- length(clusters)
+    if (k < 2) break
+    half <- (lengths(clusters) - 1) * min_gap / 2
+    lo <- centres - half
+    hi <- centres + half
+    clash <- which(lo[-1] - hi[-k] < min_gap - 1e-9)
+    if (length(clash) == 0) break
+    i <- clash[1]
+    merged <- c(clusters[[i]], clusters[[i + 1]])
+    clusters[[i]] <- merged
+    clusters[[i + 1]] <- NULL
+    centres[i] <- mean(ys[merged])
+    centres <- centres[-(i + 1)]
+  }
+
+  spread <- unlist(Map(
+    function(idx, centre) centre + (seq_along(idx) - (length(idx) + 1) / 2) * min_gap,
+    clusters, centres
+  ))
+  out <- numeric(n)
+  out[o] <- spread
+  out
+}
+
+
+#' Non-overlapping Biber reference genre labels (left side of the axis)
+#'
+#' Replaces a plain geom_text() for the Biber genres. Labels that would
+#' overlap are spread apart within each facet, and a thin leader line
+#' links each label to the genre's exact score on the vertical axis.
+#'
+#' @param plot_data Combined plotting data with corpus, genre, value columns
+#' @param facet_vars Columns that define the facets (default: "dimension")
+#' @param span_vars Columns sharing one y scale (default: facet_vars; for
+#'   facet_grid(rows ~ cols, scales = "free_y") use the row variable)
+#' @param size Label text size
+#' @param gap_frac Minimum label spacing as a fraction of each facet's y range
+#' @param x_limits x-axis limits; the axis sits at 0, so a wider negative
+#'   side gives the genre names more room
+#' @return List of ggplot2 layers to add to a plot with `+`
+biber_label_layers <- function(plot_data,
+                               facet_vars = "dimension",
+                               span_vars = facet_vars,
+                               size = 2.5,
+                               gap_frac = 0.065,
+                               x_limits = c(-1.35, 1)) {
+  label_x <- -0.08
+
+  spans <- plot_data %>%
+    group_by(across(all_of(span_vars))) %>%
+    summarise(
+      y_span = diff(range(value, na.rm = TRUE)),
+      .groups = "drop"
+    )
+
+  biber <- plot_data %>%
+    filter(corpus == "Biber") %>%
+    left_join(spans, by = span_vars) %>%
+    group_by(across(all_of(facet_vars))) %>%
+    mutate(label_y = spread_label_y(value, gap_frac * y_span[1])) %>%
+    ungroup()
+
+  list(
+    geom_segment(
+      data = biber,
+      aes(x = 0, xend = label_x + 0.02, y = value, yend = label_y),
+      inherit.aes = FALSE,
+      color = "gray75",
+      linewidth = 0.3
+    ),
+    geom_text(
+      data = biber,
+      aes(x = label_x, y = label_y, label = genre),
+      inherit.aes = FALSE,
+      hjust = 1,
+      size = size,
+      color = "gray30"
+    ),
+    # Shift the axis right of centre so long genre names are not clipped
+    scale_x_continuous(limits = x_limits, expand = c(0, 0))
+  )
+}
+
+
 #' Plot individual text vs Biber reference genres
 #'
 #' @param results_data Tibble with dimension scores
@@ -256,13 +359,7 @@ plot_biber_comparison <- function(results_data, doc_id_selected = NULL) {
   # Create plot
   p <- combined %>%
     ggplot(aes(x = 0, y = value)) +
-    geom_text(
-      data = filter(combined, corpus == "Biber"),
-      aes(label = genre),
-      hjust = 1.1,
-      size = 2.5,
-      color = "gray30"
-    ) +
+    biber_label_layers(combined, size = 2.5) +
     geom_text(
       data = filter(combined, corpus == "Your Text"),
       aes(label = genre),
@@ -336,13 +433,9 @@ plot_biber_comparison_all <- function(results_data, max_texts = 12) {
   # Create faceted plot
   p <- all_plots_data %>%
     ggplot(aes(x = 0, y = value)) +
-    geom_text(
-      data = filter(all_plots_data, corpus == "Biber"),
-      aes(label = genre),
-      hjust = 1.1,
-      size = 2,
-      color = "gray30"
-    ) +
+    biber_label_layers(all_plots_data, facet_vars = c("doc_id", "dimension"),
+                       span_vars = "doc_id", size = 2, gap_frac = 0.12,
+                       x_limits = c(-2.1, 1)) +
     geom_text(
       data = filter(all_plots_data, corpus == "Your Text"),
       aes(label = genre),
@@ -482,13 +575,7 @@ plot_biber_comparison_aggregated <- function(aggregated_data, category_selected 
   # Create plot
   p <- combined %>%
     ggplot(aes(x = 0, y = value)) +
-    geom_text(
-      data = filter(combined, corpus == "Biber"),
-      aes(label = genre),
-      hjust = 1.1,
-      size = 2.5,
-      color = "gray30"
-    ) +
+    biber_label_layers(combined, size = 2.5) +
     geom_text(
       data = filter(combined, corpus == "Your Category"),
       aes(label = genre),
@@ -632,13 +719,7 @@ plot_biber_comparison_multiple <- function(results_data, doc_ids_selected) {
   # Create plot - all on same plot
   p <- combined %>%
     ggplot(aes(x = 0, y = value)) +
-    geom_text(
-      data = filter(combined, corpus == "Biber"),
-      aes(label = genre),
-      hjust = 1.1,
-      size = 2.5,
-      color = "gray30"
-    ) +
+    biber_label_layers(combined, size = 2.5) +
     geom_text(
       data = filter(combined, corpus == "Your Texts"),
       aes(label = genre),
@@ -710,13 +791,7 @@ plot_biber_comparison_aggregated_multiple <- function(aggregated_data, categorie
   # Create plot - all on same plot
   p <- combined %>%
     ggplot(aes(x = 0, y = value)) +
-    geom_text(
-      data = filter(combined, corpus == "Biber"),
-      aes(label = genre),
-      hjust = 1.1,
-      size = 2.5,
-      color = "gray30"
-    ) +
+    biber_label_layers(combined, size = 2.5) +
     geom_text(
       data = filter(combined, corpus == "Your Categories"),
       aes(label = genre),
@@ -799,13 +874,7 @@ plot_category_with_docs_biber <- function(aggregated_data, individual_data, cate
   p <- combined %>%
     ggplot(aes(x = 0, y = value)) +
     # Biber reference (left side, gray)
-    geom_text(
-      data = filter(combined, corpus == "Biber"),
-      aes(label = genre),
-      hjust = 1.1,
-      size = 2.5,
-      color = "gray30"
-    ) +
+    biber_label_layers(combined, size = 2.5) +
     # Individual documents (right side, red, transparent)
     geom_text(
       data = filter(combined, corpus == "Individual Texts"),
@@ -901,13 +970,7 @@ plot_category_with_docs_biber <- function(aggregated_data, individual_data, cate
     # Create plot
     p <- combined %>%
       ggplot(aes(x = 0, y = value)) +
-      geom_text(
-        data = filter(combined, corpus == "Biber"),
-        aes(label = genre),
-        hjust = 1.1,
-        size = 2.5,
-        color = "gray30"
-      ) +
+      biber_label_layers(combined, size = 2.5) +
       geom_text(
         data = filter(combined, corpus == "Your Categories"),
         aes(label = genre),
