@@ -38,8 +38,12 @@ tokenCheckUI <- function(id) {
               column(
                 width = 4,
                 actionButton(ns("skip_check_top"), "⏭️ Skip Check: Go to Processing",
-                             class = "btn-primary btn-lg btn-block",
-                             style = "white-space: normal; margin-top: 4px;")
+                             class = "btn-default btn-lg btn-block",
+                             style = paste(
+                               "white-space: normal; margin-top: 4px;",
+                               "background: #ffffff; color: #1f6f9f; font-weight: 600;",
+                               "border: 2px solid #3c8dbc;"
+                             ))
               )
             )
           )
