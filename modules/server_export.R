@@ -166,6 +166,12 @@ exportServer <- function(id, processing_module) {
         if ("tag_counts" %in% input$tables_to_export) {
           tables[["tag_counts"]] <- build_tag_count_matrix(results_data_for_stats())
         }
+        if ("features" %in% input$tables_to_export) {
+          proc <- processing_module()
+          tables[["feature_scores"]] <- feature_score_table(
+            results_data(), proc$tagged_texts, proc$settings
+          )
+        }
         if (length(tables) == 1) {
           readr::write_csv(tables[[1]], file)
         } else {

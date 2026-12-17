@@ -116,7 +116,8 @@ exportUI <- function(id) {
             "Full results table"                        = "full",
             "Aggregated by category"                     = "aggregated",
             "Summary statistics"                          = "summary",
-            "Per-document tag/feature counts (MAT-style)" = "tag_counts"
+            "Per-document tag/feature counts (MAT-style)" = "tag_counts",
+            "Feature scores behind each dimension"        = "features"
           ),
           selected = c("full", "aggregated")
         ),

@@ -299,3 +299,93 @@ add_closest_text_type <- function(dimension_scores, by = "doc_id") {
 
   return(list(result))
 }
+
+
+#' Per-feature scores behind each text's dimension scores
+#'
+#' Rebuilds, for every text, the terms calculate_dimensions() adds up: each
+#' feature's rate, its z-score against Biber (1988), and its contribution
+#' to the dimension (the z-score, sign-flipped for features that lower the
+#' score). On each dimension, the contributions of rows with
+#' used_in_score = TRUE add up to that dimension's score. Exported as
+#' feature_scores.csv so a reader (or an AI chatbot) can see which features
+#' pushed each score up or down.
+#'
+#' @param processed_data Results table (doc_id, metadata, tagged_text, ...)
+#' @param tagged_texts Optional named list of per-word token vectors by
+#'   doc_id, as processingServer() stores them; falls back to tagged_text
+#' @param settings Settings of the processing run (normalize_per,
+#'   use_deflated, ttr_window, ttr_method)
+#' @param base_stats biber_base
+#' @return Long tibble: one row per text and scored feature, strongest
+#'   contributions first within each text and dimension
+feature_score_table <- function(processed_data, tagged_texts = NULL,
+                                settings = NULL, base_stats = biber_base) {
+  s <- modifyList(
+    list(normalize_per = 100, use_deflated = TRUE, ttr_window = 400,
+         ttr_method = "first"),
+    settings %||% list()
+  )
+  rate_col <- paste0("rate_per_", s$normalize_per, "_words")
+
+  ref <- base_stats %>%
+    filter(dimension != "Others") %>%
+    mutate(sign = ifelse(as.character(loading) %in% c("-1", "negative"), -1, 1))
+
+  rows <- map(seq_len(nrow(processed_data)), function(i) {
+    did <- as.character(processed_data$doc_id[i])
+    units <- if (!is.null(tagged_texts)) tagged_texts[[did]] else NULL
+    if (is.null(units)) {
+      tt <- processed_data$tagged_text[i]
+      if (is.null(tt) || is.na(tt) || !nzchar(trimws(tt))) return(NULL)
+      units <- str_split(str_trim(tt), "\\s+")[[1]]
+    }
+
+    counts <- suppressWarnings(
+      count_features(units, per_n_words = s$normalize_per,
+                     ttr_window = s$ttr_window, ttr_method = s$ttr_method)
+    )
+
+    out <- ref %>%
+      left_join(counts %>% select(feature, count, normed), by = "feature") %>%
+      mutate(used_in_score = !s$use_deflated | biber_mean >= 0.1)
+
+    # Short-text TTR policy: the TTR value that actually entered Dimension 1
+    if ("ttr_used" %in% names(processed_data)) {
+      tu <- processed_data$ttr_used[i]
+      is_ttr <- out$feature == "TTR"
+      if (is.na(tu)) {
+        out$used_in_score[is_ttr] <- FALSE
+      } else {
+        out$normed[is_ttr] <- tu
+      }
+    }
+    # Dimension 1 left blank for this text
+    if ("Dimension1" %in% names(processed_data) && is.na(processed_data$Dimension1[i])) {
+      out$used_in_score[out$dimension == "Dimension1"] <- FALSE
+    }
+
+    out %>%
+      mutate(
+        z = (normed - biber_mean) / biber_sd,
+        contribution = ifelse(used_in_score, sign * z, NA_real_)
+      ) %>%
+      transmute(
+        doc_id = did,
+        metadata = if ("metadata" %in% names(processed_data)) processed_data$metadata[i] else NA_character_,
+        dimension,
+        feature,
+        description = detail,
+        effect = ifelse(sign > 0, "raises score", "lowers score"),
+        count,
+        !!rate_col := round(normed, 2),
+        biber_mean,
+        z_score = round(z, 2),
+        contribution = round(contribution, 2),
+        used_in_score
+      ) %>%
+      arrange(dimension, desc(abs(coalesce(contribution, 0))))
+  })
+
+  bind_rows(rows)
+}
